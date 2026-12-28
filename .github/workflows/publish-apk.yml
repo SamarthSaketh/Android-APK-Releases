@@ -1,0 +1,95 @@
+name: Publish APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App folder (e.g. cloudsentinel)
+        required: true
+        type: choice
+        options:
+          - cloudsentinel
+          - english-together
+          - japa-counter
+          - mealledger
+          - medremind
+          - monevia
+          - notes
+      version:
+        description: Version name (e.g. 1.0.0)
+        required: true
+        type: string
+      build:
+        description: Build number / versionCode (e.g. 4)
+        required: true
+        type: string
+      apk_url:
+        description: Direct URL of the .apk to mirror
+        required: true
+        type: string
+      notes:
+        description: Release notes (optional)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate inputs
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          APK_URL: ${{ inputs.apk_url }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "Bad version: $VERSION"; exit 1; }
+          [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "Bad build: $BUILD"; exit 1; }
+          [[ "$APK_URL" =~ ^https://[A-Za-z0-9._/-]+ ]] || { echo "apk_url must be https"; exit 1; }
+
+      - name: Download APK
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o apk.bin "$APK_URL"
+          file apk.bin | grep -qi 'android package' || { echo "Downloaded file is not an APK"; exit 1; }
+          ls -l apk.bin
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ inputs.app }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          NOTES: ${{ inputs.notes }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          case "$APP" in
+            cloudsentinel) title="CloudSentinel" ;;
+            english-together) title="English Together" ;;
+            japa-counter) title="Japa Counter" ;;
+            mealledger) title="MealLedger" ;;
+            medremind) title="MedRemind" ;;
+            monevia) title="Monevia" ;;
+            notes) title="Notes" ;;
+            *) echo "Unknown app: $APP"; exit 1 ;;
+          esac
+          asset="${APP}-v${VERSION}-${BUILD}.apk"
+          mv apk.bin "$asset"
+          sha=$(sha256sum "$asset" | cut -d' ' -f1)
+          {
+            printf 'Android APK for %s %s (build %s).\n\n' "$title" "$VERSION" "$BUILD"
+            printf -- '- Version: %s, build %s\n' "$VERSION" "$BUILD"
+            printf -- '- SHA-256: `%s`\n\n' "$sha"
+            if [ -n "${NOTES:-}" ]; then printf '%s\n\n' "$NOTES"; fi
+            printf 'Download the `.apk` below, allow installs from your browser when Android asks, then open the file.\n'
+          } > notes.md
+          gh release create "${APP}-v${VERSION}" "$asset" \
+            --repo "$REPO" \
+            --title "$title v${VERSION} (build ${BUILD})" \
+            --notes-file notes.md
