@@ -69,7 +69,16 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          title=$(tr '[:lower:]' '[:upper:]' <<< "${APP:0:1}")${APP:1}
+          case "$APP" in
+            cloudsentinel) title="CloudSentinel" ;;
+            english-together) title="English Together" ;;
+            japa-counter) title="Japa Counter" ;;
+            mealledger) title="MealLedger" ;;
+            medremind) title="MedRemind" ;;
+            monevia) title="Monevia" ;;
+            notes) title="Notes" ;;
+            *) echo "Unknown app: $APP"; exit 1 ;;
+          esac
           asset="${APP}-v${VERSION}-${BUILD}.apk"
           mv apk.bin "$asset"
           sha=$(sha256sum "$asset" | cut -d' ' -f1)
