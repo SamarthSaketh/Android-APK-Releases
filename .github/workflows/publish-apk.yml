@@ -39,25 +39,29 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: Validate inputs
         env:
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
           APK_URL: ${{ inputs.apk_url }}
+          APP: ${{ inputs.app }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "Bad version: $VERSION"; exit 1; }
           [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "Bad build: $BUILD"; exit 1; }
           [[ "$APK_URL" =~ ^https://[A-Za-z0-9._/-]+ ]] || { echo "apk_url must be https"; exit 1; }
+          [ -d "$APP" ] || { echo "No folder for app: $APP"; exit 1; }
 
       - name: Download APK
         env:
           APK_URL: ${{ inputs.apk_url }}
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 -o apk.bin "$APK_URL"
-          file apk.bin | grep -qi 'android package' || { echo "Downloaded file is not an APK"; exit 1; }
-          ls -l apk.bin
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/apk.bin" "$APK_URL"
+          file "$RUNNER_TEMP/apk.bin" | grep -qi 'android package' || { echo "Downloaded file is not an APK"; exit 1; }
+          ls -l "$RUNNER_TEMP/apk.bin"
 
       - name: Create release
         env:
@@ -80,16 +84,47 @@ jobs:
             *) echo "Unknown app: $APP"; exit 1 ;;
           esac
           asset="${APP}-v${VERSION}-${BUILD}.apk"
-          mv apk.bin "$asset"
-          sha=$(sha256sum "$asset" | cut -d' ' -f1)
+          mv "$RUNNER_TEMP/apk.bin" "$RUNNER_TEMP/$asset"
+          sha=$(sha256sum "$RUNNER_TEMP/$asset" | cut -d' ' -f1)
           {
             printf 'Android APK for %s %s (build %s).\n\n' "$title" "$VERSION" "$BUILD"
             printf -- '- Version: %s, build %s\n' "$VERSION" "$BUILD"
             printf -- '- SHA-256: `%s`\n\n' "$sha"
             if [ -n "${NOTES:-}" ]; then printf '%s\n\n' "$NOTES"; fi
             printf 'Download the `.apk` below, allow installs from your browser when Android asks, then open the file.\n'
-          } > notes.md
-          gh release create "${APP}-v${VERSION}" "$asset" \
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "${APP}-v${VERSION}" "$RUNNER_TEMP/$asset" \
             --repo "$REPO" \
             --title "$title v${VERSION} (build ${BUILD})" \
-            --notes-file notes.md
+            --notes-file "$RUNNER_TEMP/notes.md"
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+
+      - name: Point the app folder at the new APK
+        env:
+          APP: ${{ inputs.app }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          readme="$APP/README.md"
+          url="https://github.com/${REPO}/releases/download/${APP}-v${VERSION}/${ASSET}"
+          line="[**${ASSET}**](${url}) — version ${VERSION}, build ${BUILD}"
+          python3 - "$readme" "$line" <<'PY'
+          import re, sys
+          path, line = sys.argv[1], sys.argv[2]
+          s = open(path).read()
+          new = re.sub(
+              r"(<!-- latest-apk:start -->\n).*?(\n<!-- latest-apk:end -->)",
+              lambda m: m.group(1) + line + m.group(2),
+              s, count=1, flags=re.S)
+          if new == s:
+              print("No latest-apk block changed in", path)
+          open(path, "w").write(new)
+          PY
+          if git diff --quiet; then echo "README already current"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$readme"
+          git commit -m "Point ${APP} at ${ASSET}"
+          git push

@@ -2,12 +2,20 @@
 
 Android builds of **MealLedger**.
 
+[![Latest release](https://img.shields.io/github/v/release/SamarthSaketh/Android-APK-Releases?filter=mealledger-v*&label=latest&color=blue)](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=mealledger-v&expanded=true)
+
 | | |
 | --- | --- |
-| Source | `SamarthSaketh/MealLedger` |
+| Source | [SamarthSaketh/MealLedger](https://github.com/SamarthSaketh/MealLedger) |
 | Tag prefix | `mealledger-v<version>` |
 | Status | Not released yet |
 
-## Downloads
+## Download
 
-APKs are attached to the [releases](../../../releases?q=mealledger) of this repository. Download the `.apk` from the newest release, allow installs from your browser when Android asks, then open the file.
+<!-- latest-apk:start -->
+_No release yet._
+<!-- latest-apk:end -->
+
+[All MealLedger releases](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=mealledger-v&expanded=true)
+
+Download the `.apk`, allow installs from your browser when Android asks, then open the file.
