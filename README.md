@@ -35,3 +35,7 @@ Japa Counter's first three releases predate this layout and keep their plain `v1
 3. Open the downloaded file and install.
 
 If you already have the app installed and the new APK is signed with a different key, Android will refuse the update. Uninstall the old one first (this clears local data) and install again.
+
+## Publishing a new APK
+
+Actions → **Publish APK** → *Run workflow*. Pick the app, give the version, the build number and a direct URL to the `.apk`; the workflow downloads it, checks it really is an APK and creates the release with the file attached.
