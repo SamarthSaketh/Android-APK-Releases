@@ -6,15 +6,17 @@ APK files are attached to **[Releases](../../releases)**, not stored in this rep
 
 ## Apps
 
-| App | Folder | Latest download |
-| --- | --- | --- |
-| CloudSentinel | [cloudsentinel](cloudsentinel) | [Latest release](../../releases?q=cloudsentinel) |
-| English Together | [english-together](english-together) | — |
-| Japa Counter | [japa-counter](japa-counter) | [Latest release](../../releases?q=japa-counter) |
-| MealLedger | [mealledger](mealledger) | — |
-| MedRemind | [medremind](medremind) | — |
-| Monevia | [monevia](monevia) | — |
-| Notes | [notes](notes) | — |
+| App | Source | Downloads | Latest |
+| --- | --- | --- | --- |
+| **CloudSentinel** | [SamarthSaketh/CloudSentinel](https://github.com/SamarthSaketh/CloudSentinel) | [cloudsentinel](cloudsentinel) | [![](https://img.shields.io/github/v/release/SamarthSaketh/Android-APK-Releases?filter=cloudsentinel-v*&label=%20&color=blue)](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=cloudsentinel-v&expanded=true) |
+| **English Together** | [SamarthSaketh/English-Together](https://github.com/SamarthSaketh/English-Together) | [english-together](english-together) | [![](https://img.shields.io/github/v/release/SamarthSaketh/Android-APK-Releases?filter=english-together-v*&label=%20&color=blue)](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=english-together-v&expanded=true) |
+| **Japa Counter** | [SamarthSaketh/Japa-Counter](https://github.com/SamarthSaketh/Japa-Counter) | [japa-counter](japa-counter) | [![](https://img.shields.io/github/v/release/SamarthSaketh/Android-APK-Releases?filter=v*&label=%20&color=blue)](https://github.com/SamarthSaketh/Android-APK-Releases/releases) |
+| **MealLedger** | [SamarthSaketh/MealLedger](https://github.com/SamarthSaketh/MealLedger) | [mealledger](mealledger) | [![](https://img.shields.io/github/v/release/SamarthSaketh/Android-APK-Releases?filter=mealledger-v*&label=%20&color=blue)](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=mealledger-v&expanded=true) |
+| **MedRemind** | [SamarthSaketh/MedRemind](https://github.com/SamarthSaketh/MedRemind) | [medremind](medremind) | [![](https://img.shields.io/github/v/release/SamarthSaketh/Android-APK-Releases?filter=medremind-v*&label=%20&color=blue)](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=medremind-v&expanded=true) |
+| **Monevia** | [SamarthSaketh/Monevia](https://github.com/SamarthSaketh/Monevia) | [monevia](monevia) | [![](https://img.shields.io/github/v/release/SamarthSaketh/Android-APK-Releases?filter=monevia-v*&label=%20&color=blue)](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=monevia-v&expanded=true) |
+| **Notes** | [SamarthSaketh/Notes](https://github.com/SamarthSaketh/Notes) | [notes](notes) | [![](https://img.shields.io/github/v/release/SamarthSaketh/Android-APK-Releases?filter=notes-v*&label=%20&color=blue)](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=notes-v&expanded=true) |
+
+Each app's folder holds its README and download links; the **Source** column points at the repository the app is built from (those repositories are private).
 
 ## How releases are named
 
