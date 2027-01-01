@@ -13,7 +13,7 @@ Android builds of **CloudSentinel**.
 ## Download
 
 <!-- latest-apk:start -->
-[**cloudsentinel-v1.0.0-4.apk**](https://github.com/SamarthSaketh/Android-APK-Releases/releases/download/cloudsentinel-v1.0.0/cloudsentinel-v1.0.0-4.apk) — version 1.0.0, build 4
+[**cloudsentinel-v1.1.0-6.apk**](https://github.com/SamarthSaketh/Android-APK-Releases/releases/download/cloudsentinel-v1.1.0/cloudsentinel-v1.1.0-6.apk) — version 1.1.0, build 6
 <!-- latest-apk:end -->
 
 [All CloudSentinel releases](https://github.com/SamarthSaketh/Android-APK-Releases/releases?q=cloudsentinel-v&expanded=true)
