@@ -64,6 +64,10 @@ case "$status" in
   *) echo "Could not read the current release (HTTP $status)" >&2; exit 1 ;;
 esac
 
+# The mail shows the app's icon from the bucket, so it is refreshed on every run.
+"$pipeline_dir/publish-icon.sh" "$BUCKET" "$PREFIX" || true
+echo "icon_url=$PUBLIC_URL/icon.png" >> "${GITHUB_OUTPUT:-/dev/null}"
+
 echo "Native fingerprint: $runtime"
 echo "Released fingerprint: ${released_runtime:-none}"
 

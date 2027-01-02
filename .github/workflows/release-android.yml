@@ -111,6 +111,7 @@ jobs:
       build: ${{ steps.release.outputs.build }}
       apk_url: ${{ steps.release.outputs.apk_url }}
       apk_bytes: ${{ steps.release.outputs.apk_bytes }}
+      icon_url: ${{ steps.release.outputs.icon_url }}
       notes: ${{ steps.release.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
@@ -188,14 +189,16 @@ jobs:
           STATUS: ${{ needs.release.result == 'success' && 'success' || 'failure' }}
           FAILED_STEP: ${{ needs.verify.result != 'success' && 'the checks (typecheck, tests or lint)' || needs.release.result != 'success' && 'the build or publish step' || '' }}
           APP_NAME: ${{ inputs.app_name }}
+          APP_SLUG: ${{ inputs.app_slug }}
           KIND: ${{ needs.release.outputs.kind }}
           VERSION: ${{ needs.release.outputs.version || github.ref_name }}
           BUILD: ${{ needs.release.outputs.build }}
           APK_URL: ${{ needs.release.outputs.apk_url }}
           APK_BYTES: ${{ needs.release.outputs.apk_bytes }}
+          ICON_URL: ${{ needs.release.outputs.icon_url }}
           NOTES: ${{ needs.release.outputs.notes }}
           TAG: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ARCHIVE_URL: ${{ needs.publish-download.result == 'success' && format('https://github.com/SamarthSaketh/Android-APK-Releases/releases/tag/{0}-v{1}', inputs.app_slug, needs.release.outputs.version) || '' }}
-        run: ./pipeline/notify-build.sh
+        run: ./pipeline/notify-build.py

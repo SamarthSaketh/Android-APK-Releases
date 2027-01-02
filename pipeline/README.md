@@ -11,8 +11,10 @@ repository. An app repository holds only a caller workflow of about fifteen line
    either publishes an over-the-air update (when only JavaScript changed) or builds a new
    APK on EAS, uploads it to the app's folder in the R2 bucket, and refreshes `latest.json`.
 4. The APK is mirrored into a GitHub release here, as the archive.
-5. A mail goes out with the version, build number, release notes and download link —
-   on a failed run too, naming the step that stopped it.
+5. A mail goes out with the app's icon, the version, build number, download size,
+   release notes and a download button — on a failed run too, naming the step that
+   stopped it. The icon is scaled to 144px and kept at `<app>/icon.png` in the bucket,
+   refreshed on every run, so the mail loads it from R2 rather than carrying it.
 
 ## The caller workflow
 
@@ -64,4 +66,11 @@ Without `RESEND_API_KEY` or `RELEASE_EMAIL_TO` the mail is skipped and the run s
 
 - `release-android.sh` — decides between an update and a build, then publishes.
 - `prune-r2-apks.sh` — keeps an app's folder in the bucket under its size cap.
-- `notify-build.sh` — composes and sends the mail.
+- `publish-icon.sh` — scales the launcher icon from `app.json` and uploads it.
+- `notify-build.py` — composes and sends the mail.
+
+## Trying the mail without sending one
+
+`MAIL_PREVIEW_PATH=/tmp/mail.html ./pipeline/notify-build.py` writes the mail to that
+path instead of sending it, with whatever values are in the environment. Useful for
+changing the wording or the layout.
