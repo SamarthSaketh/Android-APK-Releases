@@ -1,0 +1,201 @@
+name: Android release (shared)
+
+# One release pipeline for every Expo app. Each app repository keeps a small caller
+# workflow that is triggered by its version tag and calls this one.
+#
+#   jobs:
+#     release:
+#       uses: SamarthSaketh/Android-APK-Releases/.github/workflows/release-android.yml@main
+#       with:
+#         app_slug: cloudsentinel
+#         app_name: CloudSentinel
+#         workspace: apps/mobile
+#       secrets: inherit
+#
+# Secrets stay in the app's own repository: nothing here reads a secret of its own.
+
+on:
+  workflow_call:
+    inputs:
+      app_slug:
+        description: Folder in the R2 bucket and in Android-APK-Releases, e.g. cloudsentinel
+        required: true
+        type: string
+      app_name:
+        description: Display name used in the mail, e.g. CloudSentinel
+        required: true
+        type: string
+      workspace:
+        description: Folder holding app.json, relative to the repository root
+        type: string
+        default: "."
+      install_dir:
+        description: Folder to run npm ci in, when the lockfile is not in the workspace
+        type: string
+        default: ""
+      native_workflow:
+        description: generic when android/ is committed, otherwise managed
+        type: string
+        default: managed
+      node_version:
+        type: string
+        default: "22"
+      eas_cli_version:
+        type: string
+        default: 28.5.0
+      r2_bucket:
+        type: string
+        default: apk-releases
+      r2_endpoint:
+        type: string
+        default: https://60aee16a27e46e4346c21c353539fcf0.r2.cloudflarestorage.com
+      prefix_size_limit:
+        description: Bytes this app may hold in the shared bucket
+        type: number
+        default: 314572800
+      verify_export:
+        description: Run expo export in the verify job
+        type: boolean
+        default: true
+      publish_to_archive:
+        description: Mirror the APK into Android-APK-Releases
+        type: boolean
+        default: true
+      force_build:
+        description: Build a new APK even if the native code is unchanged
+        type: boolean
+        default: false
+      pipeline_ref:
+        description: Ref of Android-APK-Releases holding the shared scripts
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.install_dir != '' && inputs.install_dir || inputs.workspace }}/package-lock.json
+      - run: npm ci
+        working-directory: ${{ inputs.install_dir != '' && inputs.install_dir || inputs.workspace }}
+      - run: npm run typecheck --if-present
+        working-directory: ${{ inputs.workspace }}
+      - run: npm test --if-present
+        working-directory: ${{ inputs.workspace }}
+      - run: npm run lint --if-present
+        working-directory: ${{ inputs.workspace }}
+      - if: inputs.verify_export
+        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/export"
+        working-directory: ${{ inputs.workspace }}
+
+  release:
+    needs: verify
+    # Releases come from a version tag only, never from a branch.
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    concurrency:
+      group: release-android-${{ inputs.app_slug }}
+      cancel-in-progress: false
+    outputs:
+      kind: ${{ steps.release.outputs.kind }}
+      version: ${{ steps.release.outputs.version }}
+      build: ${{ steps.release.outputs.build }}
+      apk_url: ${{ steps.release.outputs.apk_url }}
+      apk_bytes: ${{ steps.release.outputs.apk_bytes }}
+      notes: ${{ steps.release.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+      - name: Check out the shared pipeline
+        uses: actions/checkout@v4
+        with:
+          repository: SamarthSaketh/Android-APK-Releases
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.install_dir != '' && inputs.install_dir || inputs.workspace }}/package-lock.json
+      - run: npm ci
+        working-directory: ${{ inputs.install_dir != '' && inputs.install_dir || inputs.workspace }}
+      - id: release
+        run: .pipeline/pipeline/release-android.sh
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          APP_SLUG: ${{ inputs.app_slug }}
+          APP_DIR: ${{ inputs.workspace }}
+          NATIVE_WORKFLOW: ${{ inputs.native_workflow }}
+          R2_BUCKET: ${{ inputs.r2_bucket }}
+          R2_ENDPOINT: ${{ inputs.r2_endpoint }}
+          PREFIX_SIZE_LIMIT: ${{ inputs.prefix_size_limit }}
+          EAS_CLI_VERSION: ${{ inputs.eas_cli_version }}
+          FORCE_BUILD: ${{ inputs.force_build }}
+
+  # A separate job, so a failure here can be re-run without building or releasing again.
+  publish-download:
+    needs: release
+    if: inputs.publish_to_archive && needs.release.outputs.apk_url != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - name: Publish the APK in Android-APK-Releases
+        env:
+          GH_TOKEN: ${{ secrets.APK_RELEASES_TOKEN }}
+          GH_REPO: SamarthSaketh/Android-APK-Releases
+          APP: ${{ inputs.app_slug }}
+          VERSION: ${{ needs.release.outputs.version }}
+          BUILD: ${{ needs.release.outputs.build }}
+          APK_URL: ${{ needs.release.outputs.apk_url }}
+          NOTES: ${{ needs.release.outputs.notes }}
+        run: |
+          : "${GH_TOKEN:?Add the APK_RELEASES_TOKEN repository secret}"
+          gh workflow run publish-apk.yml --ref main -f app="$APP" -f version="$VERSION" \
+            -f build="$BUILD" -f apk_url="$APK_URL" -f notes="$NOTES"
+          echo "Started Publish APK in $GH_REPO for $VERSION (build $BUILD)." >> "$GITHUB_STEP_SUMMARY"
+
+  # Runs whatever happened above, so a failed release is mailed too.
+  notify:
+    needs: [verify, release, publish-download]
+    if: always() && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Check out the shared pipeline
+        uses: actions/checkout@v4
+        with:
+          repository: SamarthSaketh/Android-APK-Releases
+          ref: ${{ inputs.pipeline_ref }}
+      - name: Mail the result
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RELEASE_EMAIL_TO: ${{ secrets.RELEASE_EMAIL_TO }}
+          RELEASE_EMAIL_FROM: ${{ secrets.RELEASE_EMAIL_FROM }}
+          STATUS: ${{ needs.release.result == 'success' && 'success' || 'failure' }}
+          FAILED_STEP: ${{ needs.verify.result != 'success' && 'the checks (typecheck, tests or lint)' || needs.release.result != 'success' && 'the build or publish step' || '' }}
+          APP_NAME: ${{ inputs.app_name }}
+          KIND: ${{ needs.release.outputs.kind }}
+          VERSION: ${{ needs.release.outputs.version || github.ref_name }}
+          BUILD: ${{ needs.release.outputs.build }}
+          APK_URL: ${{ needs.release.outputs.apk_url }}
+          APK_BYTES: ${{ needs.release.outputs.apk_bytes }}
+          NOTES: ${{ needs.release.outputs.notes }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARCHIVE_URL: ${{ needs.publish-download.result == 'success' && format('https://github.com/SamarthSaketh/Android-APK-Releases/releases/tag/{0}-v{1}', inputs.app_slug, needs.release.outputs.version) || '' }}
+        run: ./pipeline/notify-build.sh
