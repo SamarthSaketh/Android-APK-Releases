@@ -26,7 +26,7 @@ pipeline_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(pwd)"
 cd "${APP_DIR:-.}"
 
-for name in EXPO_PUBLIC_UPDATE_MANIFEST_URL; do
+for name in EXPO_PUBLIC_UPDATE_MANIFEST_URL ${REQUIRED_ENV:-}; do
   grep -Eq "^$name=.+" .env.production || { echo "Set $name in ${APP_DIR:-.}/.env.production" >&2; exit 1; }
 done
 jq -e '.expo.extra.eas.projectId and .expo.updates.url' app.json > /dev/null \
@@ -38,6 +38,13 @@ tagged="${tagged#"$APP_SLUG"-v}"
 version="$(jq -er '.expo.version' app.json)"
 [[ "$tagged" == "$version" ]] \
   || { echo "Tag $GITHUB_REF_NAME does not match version $version in app.json" >&2; exit 1; }
+
+# With android/ committed the APK takes its version from Gradle, so the two must agree.
+# Checked here, before a build is spent on it.
+if [[ "${NATIVE_WORKFLOW:-managed}" == "generic" ]]; then
+  grep -Eq "versionName \"${version//./\\.}\"" android/app/build.gradle \
+    || { echo "versionName in ${APP_DIR:-.}/android/app/build.gradle is not $version" >&2; exit 1; }
+fi
 
 BUCKET="${R2_BUCKET:?}"
 PREFIX="$APP_SLUG"
@@ -54,6 +61,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # An app with a committed android/ folder is resolved as generic, so its own native files count.
+# Those files have to be brought in step with app.json first, or the fingerprint is stale.
+if [[ "${NATIVE_WORKFLOW:-managed}" == "generic" ]]; then
+  npx expo-updates configuration:syncnative --platform android --workflow generic >&2
+fi
 runtime="$(npx expo-updates runtimeversion:resolve --platform android --workflow "${NATIVE_WORKFLOW:-managed}" | jq -er .runtimeVersion)"
 
 status="$(curl -sSL --retry 3 -o "$work/current.json" -w '%{http_code}' "$MANIFEST_URL")"

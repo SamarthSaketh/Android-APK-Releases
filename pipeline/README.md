@@ -56,11 +56,27 @@ its own and nothing is shared here.
 | `EXPO_TOKEN` | EAS builds and updates |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | uploading to the R2 bucket |
 | `APK_RELEASES_TOKEN` | mirroring the APK into a release here |
-| `RELEASE_EMAIL_TO` | who the build mail goes to, comma separated |
-| `RESEND_API_KEY` | sending it |
-| `RELEASE_EMAIL_FROM` | optional; defaults to `<app> Builds <onboarding@resend.dev>` |
+| `RELEASE_EMAIL_TO` | you: every run, success and failure |
+| `RELEASE_EMAIL_TO_ON_SUCCESS` | the app's users: successful releases only, comma separated |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | how it is sent; `SMTP_PORT` defaults to 587 |
+| `RESEND_API_KEY` | an alternative to the SMTP three |
+| `RELEASE_EMAIL_FROM` | optional; defaults to `<app> Builds <SMTP_USER>` |
 
-Without `RESEND_API_KEY` or `RELEASE_EMAIL_TO` the mail is skipped and the run still passes.
+Without a way to send, or with no recipient, the mail is skipped and the run still passes.
+
+### Who gets what
+
+A failed run is mailed to `RELEASE_EMAIL_TO` alone. A successful one goes out twice: the
+same mail to you, and a second one to `RELEASE_EMAIL_TO_ON_SUCCESS` with the tag, the
+commit and the workflow link taken out, since those mean nothing to a user.
+
+### Choosing how to send
+
+Gmail with an app password (Google Account → Security → 2-Step Verification → App
+passwords) reaches anybody and costs nothing: `SMTP_HOST smtp.gmail.com`,
+`SMTP_USER` your address, `SMTP_PASSWORD` the sixteen-character app password.
+Resend is the alternative, but on its free tier without a verified domain it will only
+deliver to the address that owns the Resend account — so it cannot reach the users.
 
 ## Files here
 

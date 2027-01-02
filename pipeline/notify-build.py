@@ -2,7 +2,16 @@
 """Composes and sends the mail that reports the result of a release run.
 
 Every value arrives in the environment; see pipeline/README.md for the list.
-Without RESEND_API_KEY or RELEASE_EMAIL_TO the mail is skipped and the run still passes.
+
+Who it goes to:
+  RELEASE_EMAIL_TO             always, success and failure alike. Yours.
+  RELEASE_EMAIL_TO_ON_SUCCESS  only when a release succeeded. The app's users.
+
+How it is sent, whichever is configured:
+  SMTP_HOST + SMTP_USER + SMTP_PASSWORD   any mailbox, including Gmail with an app password
+  RESEND_API_KEY                          Resend's API
+
+With neither, or with no recipient, the mail is skipped and the run still passes.
 """
 
 from __future__ import annotations
@@ -10,10 +19,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import smtplib
+import ssl
 import sys
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from email.utils import formataddr, parseaddr
 from html import escape
 
 RESEND_URL = "https://api.resend.com/emails"
@@ -104,7 +117,8 @@ def quiet_link(href: str, label: str) -> str:
     return f'<a href="{escape(href, quote=True)}" style="color:#2563eb;text-decoration:none">{escape(label)}</a>'
 
 
-def build_mail() -> tuple[str, str, str]:
+def build_mail(for_users: bool = False) -> tuple[str, str, str]:
+    """for_users drops the build plumbing: tag, commit, run link and the sender line."""
     ok = env("STATUS", "success") == "success"
     theme = SUCCESS if ok else FAILURE
     app = env("APP_NAME") or env("APP_SLUG") or "App"
@@ -147,9 +161,9 @@ def build_mail() -> tuple[str, str, str]:
             ("Version", escape(version)),
             ("Build", escape(build) if build else ""),
             ("Download size", escape(size)),
-            ("Tag", f'<span style="font-family:ui-monospace,Menlo,monospace">{escape(env("TAG"))}</span>'),
-            ("Commit", f'<span style="font-family:ui-monospace,Menlo,monospace">{escape(sha)}</span>' if sha else ""),
-            ("Finished", escape(local_now())),
+            ("Tag", "" if for_users else f'<span style="font-family:ui-monospace,Menlo,monospace">{escape(env("TAG"))}</span>'),
+            ("Commit", "" if for_users or not sha else f'<span style="font-family:ui-monospace,Menlo,monospace">{escape(sha)}</span>'),
+            ("Released", escape(local_now())),
         ]
     )
 
@@ -173,7 +187,7 @@ def build_mail() -> tuple[str, str, str]:
     elif not ok and run_url:
         actions = f'<div style="margin:22px 0 0">{button(run_url, "Open the failed run")}</div>'
 
-    links = [
+    links = [] if for_users else [
         quiet_link(archive_url, "Archived release") if archive_url else "",
         quiet_link(run_url, "Workflow run") if run_url else "",
     ]
@@ -186,6 +200,13 @@ def build_mail() -> tuple[str, str, str]:
         else ""
     )
 
+    sender_line = ""
+    if not for_users:
+        sender_line = (
+            '<p style="max-width:600px;margin:16px auto 0;font:400 12px/1.6 '
+            "-apple-system,'Segoe UI',Roboto,sans-serif;color:#94a3b8;text-align:center\">"
+            f"Sent by the release workflow in {escape(env('GITHUB_REPOSITORY'))}.</p>"
+        )
     preheader = f"{headline} {blurb}"
     html = f"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -211,59 +232,117 @@ def build_mail() -> tuple[str, str, str]:
     {f'<p style="margin:18px 0 0;padding:14px 16px;background:#f8fafc;border-radius:10px;font:400 13px/1.6 -apple-system,&quot;Segoe UI&quot;,Roboto,sans-serif;color:#64748b">{footer}</p>' if footer else ''}
   </td></tr>
 </table>
-<p style="max-width:600px;margin:16px auto 0;font:400 12px/1.6 -apple-system,'Segoe UI',Roboto,sans-serif;color:#94a3b8;text-align:center">Sent by the release workflow in {escape(env('GITHUB_REPOSITORY'))}.</p>
+{sender_line}
 </td></tr></table>
 </body></html>"""
 
     plain = [f"{app} {version} — {pill}", "", headline, blurb, ""]
-    for label, value in (("Version", version), ("Build", build), ("Size", size), ("Tag", env("TAG")), ("Commit", sha)):
+    facts = [("Version", version), ("Build", build), ("Size", size)]
+    if not for_users:
+        facts += [("Tag", env("TAG")), ("Commit", sha)]
+    for label, value in facts:
         if value:
             plain.append(f"{label}: {value}")
     if items:
         plain += ["", "What's new:"] + [f"- {item}" for item in items]
     if apk_url:
         plain += ["", f"Download: {apk_url}"]
-    if archive_url:
+    if archive_url and not for_users:
         plain.append(f"Archived release: {archive_url}")
-    if run_url:
+    if run_url and not for_users:
         plain.append(f"Workflow run: {run_url}")
 
     return subject, html, "\n".join(plain)
 
 
+def addresses(name: str) -> list[str]:
+    return [piece.strip() for piece in env(name).split(",") if piece.strip()]
+
+
+def send_over_smtp(sender: str, to: list[str], subject: str, html: str, text: str) -> None:
+    message = EmailMessage()
+    message["From"] = sender
+    message["To"] = ", ".join(to)
+    message["Subject"] = subject
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    host = env("SMTP_HOST")
+    port = int(env("SMTP_PORT", "587"))
+    context = ssl.create_default_context()
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, context=context, timeout=30) as server:
+            server.login(env("SMTP_USER"), os.environ["SMTP_PASSWORD"])
+            server.send_message(message)
+        return
+    with smtplib.SMTP(host, port, timeout=30) as server:
+        server.starttls(context=context)
+        server.login(env("SMTP_USER"), os.environ["SMTP_PASSWORD"])
+        server.send_message(message)
+
+
+def send_over_resend(sender: str, to: list[str], subject: str, html: str, text: str) -> None:
+    body = json.dumps({"from": sender, "to": to, "subject": subject, "html": html, "text": text}).encode()
+    request = urllib.request.Request(
+        RESEND_URL,
+        data=body,
+        headers={"Authorization": f"Bearer {env('RESEND_API_KEY')}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        response.read()
+
+
 def main() -> int:
-    key = env("RESEND_API_KEY")
-    to = [address.strip() for address in env("RELEASE_EMAIL_TO").split(",") if address.strip()]
+    ok = env("STATUS", "success") == "success"
+    mine = addresses("RELEASE_EMAIL_TO")
+    # Users hear about a release that worked, and get the version without the plumbing.
+    # A failure is yours alone.
+    users = [a for a in addresses("RELEASE_EMAIL_TO_ON_SUCCESS") if ok and a not in mine]
     subject, html, text = build_mail()
 
     preview = os.environ.get("MAIL_PREVIEW_PATH")
     if preview:
         with open(preview, "w", encoding="utf-8") as handle:
             handle.write(html)
+        if users:
+            with open(preview.replace(".html", "-users.html"), "w", encoding="utf-8") as handle:
+                handle.write(build_mail(for_users=True)[1])
         print(subject)
-        if not key:
-            return 0
+        print("to: " + ", ".join(mine) + (" | users: " + ", ".join(users) if users else ""))
 
-    if not key or not to:
-        summary("ℹ️ No build mail was sent: set the RESEND_API_KEY and RELEASE_EMAIL_TO secrets.")
+    over_smtp = bool(env("SMTP_HOST") and env("SMTP_USER") and os.environ.get("SMTP_PASSWORD"))
+    over_resend = bool(env("RESEND_API_KEY"))
+    if preview and not (over_smtp or over_resend):
+        return 0
+    if not (over_smtp or over_resend):
+        summary("ℹ️ No build mail was sent: set SMTP_HOST, SMTP_USER and SMTP_PASSWORD, or RESEND_API_KEY.")
+        return 0
+    if not mine and not users:
+        summary("ℹ️ No build mail was sent: set the RELEASE_EMAIL_TO secret.")
         return 0
 
-    sender = env("RELEASE_EMAIL_FROM") or f"{env('APP_NAME') or 'Android'} Builds <onboarding@resend.dev>"
-    body = json.dumps({"from": sender, "to": to, "subject": subject, "html": html, "text": text}).encode()
-    request = urllib.request.Request(
-        RESEND_URL,
-        data=body,
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        method="POST",
-    )
+    name, address = parseaddr(env("RELEASE_EMAIL_FROM"))
+    if not address:
+        address = env("SMTP_USER") if over_smtp else "onboarding@resend.dev"
+        name = f"{env('APP_NAME') or 'Android'} Builds"
+    sender = formataddr((name, address))
+
+    send = send_over_smtp if over_smtp else send_over_resend
+    rounds = [(mine, (subject, html, text))]
+    if users:
+        rounds.append((users, build_mail(for_users=True)))
+
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            response.read()
-        summary(f'📧 Mailed "{subject}" to {len(to)} address(es).')
+        for recipients, (line, body_html, body_text) in rounds:
+            if not recipients:
+                continue
+            send(sender, recipients, line, body_html, body_text)
+            summary(f'📧 Mailed "{line}" to {len(recipients)} address(es).')
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")[:400]
         summary(f"⚠️ The build mail was not sent (HTTP {error.code}): {detail}")
-    except OSError as error:
+    except (OSError, smtplib.SMTPException) as error:
         summary(f"⚠️ The build mail was not sent: {error}")
     return 0
 

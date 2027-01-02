@@ -33,6 +33,10 @@ on:
         description: Folder to run npm ci in, when the lockfile is not in the workspace
         type: string
         default: ""
+      required_env:
+        description: Extra names that must be set in .env.production, space separated
+        type: string
+        default: ""
       native_workflow:
         description: generic when android/ is committed, otherwise managed
         type: string
@@ -139,6 +143,7 @@ jobs:
           APP_SLUG: ${{ inputs.app_slug }}
           APP_DIR: ${{ inputs.workspace }}
           NATIVE_WORKFLOW: ${{ inputs.native_workflow }}
+          REQUIRED_ENV: ${{ inputs.required_env }}
           R2_BUCKET: ${{ inputs.r2_bucket }}
           R2_ENDPOINT: ${{ inputs.r2_endpoint }}
           PREFIX_SIZE_LIMIT: ${{ inputs.prefix_size_limit }}
@@ -183,8 +188,13 @@ jobs:
           ref: ${{ inputs.pipeline_ref }}
       - name: Mail the result
         env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RELEASE_EMAIL_TO: ${{ secrets.RELEASE_EMAIL_TO }}
+          RELEASE_EMAIL_TO_ON_SUCCESS: ${{ secrets.RELEASE_EMAIL_TO_ON_SUCCESS }}
           RELEASE_EMAIL_FROM: ${{ secrets.RELEASE_EMAIL_FROM }}
           STATUS: ${{ needs.release.result == 'success' && 'success' || 'failure' }}
           FAILED_STEP: ${{ needs.verify.result != 'success' && 'the checks (typecheck, tests or lint)' || needs.release.result != 'success' && 'the build or publish step' || '' }}
